@@ -3407,3 +3407,11 @@ test('loaderPlate: one plate for each request, the first by chance (0, 1 or 2), 
   assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN, 'data.json'), 'utf8')).loaderTheme, 'cycle');
   assert.equal((js.match(/loaderTheme\s*[:=]\s*'(?:clockwork|alchemy|orbit)'/g) || []).length, 0);
 });
+
+test('Lagrange knows a paragraph kept without its drop cap: the marker is no text, and the model is told of it', () => {
+  for (const line of ['::: nodropcap', '::: no-drop-cap', '::: {.nodropcap}', '::: Center']) assert.ok(L.ALIGN_MARK.test(line), line);
+  assert.ok(!L.ALIGN_MARK.test('::: nodropcaps'));
+  assert.match(L.ALIGN_STYLE, /"::: nodropcap" before it and ":::" after it; write them only when the writer asks for that/);
+  assert.deepEqual(L.frameMarks(['scriptorium-nodropcap', 'scriptorium-nodropcap-x']), ['scriptorium-nodropcap']);
+  assert.equal(L.inkOffset('::: nodropcap\nText'), 14);
+});

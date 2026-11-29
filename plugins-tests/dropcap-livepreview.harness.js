@@ -63,7 +63,8 @@
     require('electron').webFrame.setZoomFactor(1);
   } catch (e) { /* not the desktop app: the window is as it is */ }
   ws.leftSplit.collapse(); ws.rightSplit.collapse();
-  const saved = { initials: plugin.settings.initials, fancy: plugin.settings.fancyMode, live: plugin.settings.liveDropcaps };
+  const saved = { initials: plugin.settings.initials, fancy: plugin.settings.fancyMode, live: plugin.settings.liveDropcaps, every: plugin.settings.dropcapEvery };
+  await plugin.updateSettings({ dropcapEvery: true });   // (its notes have a chapter under each heading, each with its drop cap: see "One drop cap to a note")
   const theme = async dark => { const name = dark ? 'obsidian' : 'moonstone'; app.vault.setConfig('theme', name); app.changeTheme(name); await sleep(400); };
 
   const cmOf = () => leaf.view.editor.cm;
@@ -636,7 +637,7 @@
     });
   } finally {
     await theme(layout.theme !== 'moonstone');
-    await plugin.updateSettings({ initials: saved.initials, fancyMode: saved.fancy, liveDropcaps: saved.live });
+    await plugin.updateSettings({ initials: saved.initials, fancyMode: saved.fancy, liveDropcaps: saved.live, dropcapEvery: Boolean(saved.every) });
     if (!options.keep) {
       await dropSets();
       try { await leaf.openFile(file, { state: { mode: 'source', source: false } }); await app.vault.delete(file); } catch (e) { /* stays */ }

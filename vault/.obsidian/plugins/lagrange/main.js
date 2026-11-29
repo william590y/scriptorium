@@ -1483,8 +1483,8 @@ function wordCut(text, max) {
   return head.trimEnd();
 }
 /* A line that only marks where Scriptorium centres text or sets it to the right ("::: center", "::: right", ":::";
-   see ALIGN_STYLE). The note does not show it as text, so the pen never writes it. */
-const ALIGN_MARK = /^[ \t]*:{3,}[ \t]*(?:\{?[ \t]*\.?(?:cent(?:er|re|ered|red)|right)(?![\w-])[^\n]*)?$/;
+   see ALIGN_STYLE), or keeps the drop cap off a paragraph ("::: nodropcap"). The note does not show it as text, so the pen never writes it. */
+const ALIGN_MARK = /^[ \t]*:{3,}[ \t]*(?:\{?[ \t]*\.?(?:cent(?:er|re|ered|red)|right|no-?drop-?cap)(?![\w-])[^\n]*)?$/i;
 /* Prose as the page shows it: without the Markdown marks that the rendered text hides. Emphasis (*…*, _…_, **…**,
    __…__), ~~struck~~ and ==marked== text and code spans keep their words; a link keeps its text, a wikilink its
    alias or its target; a comment (%%…%%) and HTML tags go; a heading's # and a quotation's > at the start of a line
@@ -3639,7 +3639,9 @@ const ALIGN_STYLE =
   'verse; and an epigraph or a dedication of a line or two where centring suits it. Set an attribution or a ' +
   'signature (a line such as "— Emily Dickinson") to the right with "::: right" when the writer asks for that. ' +
   'Centred and right-aligned text has no drop cap: never write "dropcap" on a marker line ("::: center dropcap" ' +
-  'asks for one) unless the writer asks for a drop cap on that text. Leave the marker lines that are already in ' +
+  'asks for one) unless the writer asks for a drop cap on that text. The same markers keep the drop cap off one ' +
+  'ordinary paragraph: "::: nodropcap" before it and ":::" after it; write them only when the writer asks for that. ' +
+  'Leave the marker lines that are already in ' +
   'the note as they are unless the writer asks for another alignment, and never use HTML or a callout to align text.';
 
 const CHAT_INTRO =
@@ -7226,7 +7228,7 @@ async function renderPage(app, view, text, width, frontmatter) {
 /* Which of a block's classes belong on the <div> Reading view puts around it: Scriptorium's marks for a centred or
    right-aligned block and for the block that stands for a chapter's opening (its ALIGN_CLASSES). Pure. */
 function frameMarks(classes) {
-  return (classes || []).filter(c => /^scriptorium-(?:align(?:-|$)|opens$)/.test(c));
+  return (classes || []).filter(c => /^scriptorium-(?:align(?:-|$)|opens$|nodropcap$)/.test(c));
 }
 
 /* Gives what Obsidian's renderer has written into `written` the frame Reading view gives a note: the sizer, the

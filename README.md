@@ -43,7 +43,9 @@ These are set in **Settings → Scriptorium**, and remembered for the vault:
   **Yinit** (ornamental, the default), **Goudy Initialen** (floriated), a **plain capital** in Cormorant Garamond, or
   **none**. Each is a three-line drop in the accent colour, with the rest of the first line in small capitals; with
   none, the opening paragraph starts with an
-  ordinary letter, without small capitals, justified like the rest. Centred and right-aligned text has no drop cap
+  ordinary letter, without small capitals, justified like the rest. Since 1.7.0 a note has **one** drop cap, on its
+  first chapter opening, and not one under every heading (see [One drop cap to a note, and a paragraph without
+  one](#one-drop-cap-to-a-note-and-a-paragraph-without-one-new)). Centred and right-aligned text has no drop cap
   unless you ask for one (see [Centred and right-aligned text](#centred-and-right-aligned-text)).
   **One note can have its own:** run **Scriptorium: Choose the drop cap for this note** and move through the list (the
   note shows each as you go); the choice is kept in the note's properties as `dropcap: goudy` (or `yinit`, `plain`,
@@ -64,6 +66,10 @@ These are set in **Settings → Scriptorium**, and remembered for the vault:
   and in an exported PDF only. A vault that comes from 1.4.0, where this was off unless turned on, is brought to the
   new default once, and Scriptorium says so with where the switch is (what 1.4.0 saved does not tell a vault where it
   was turned off from one where it was never touched); turned off after that, it stays off.
+- **A drop cap under every heading** (new in 1.7.0, off by default): off, a note has one drop cap, on its first
+  chapter opening; on, every paragraph that opens a chapter has its drop cap, as before 1.7.0. A note can say otherwise
+  for itself with the property `dropcap-every: true` (or `false`). It takes effect at once, in Reading view, in Live
+  Preview and in an exported PDF.
 - **What follows a short opening paragraph** (since 1.4.5): an initial is three lines deep, and a paragraph of one line
   or two ("Under **Settings → Scriptorium**:") is not, so what comes next is beside the initial. In both views:
   a **paragraph** goes round the initial, as the opening paragraph's own lines do; a **list** (bullets, numbers, tasks)
@@ -92,6 +98,35 @@ These are set in **Settings → Scriptorium**, and remembered for the vault:
   dimmed page, fitted to the window, with its caption below. **←** and **→** step through the note's images ("2 of 5"),
   the mouse wheel zooms and dragging pans, double-click zooms in and out, and **Esc**, a click outside the image or the
   × button returns to the note.
+
+### One drop cap to a note, and a paragraph without one (new)
+
+A chapter opens where a paragraph is the first thing under a heading of level 1, 2 or 6 (or at the top of a note
+without properties). Since 1.7.0 only the **first** of those openings in a note has the drop cap; the openings after
+it are set as an opening paragraph is with the drop cap **none**: justified, not indented, with an ordinary first
+letter and no small capitals. To have a drop cap under every heading again, turn on **A drop cap under every
+heading** in **Settings → Scriptorium**, or give one note the property `dropcap-every: true`; `dropcap-every: false`
+keeps one note to one drop cap when the vault's setting is on. An opening that begins with an embedded file,
+mathematics or a comment has no initial and leaves the note's drop cap to the next opening. Aligned text that asks
+for a drop cap (`::: center dropcap`) keeps it.
+
+To keep the drop cap off **one paragraph**, put it between two marker lines:
+
+```markdown
+## The second chapter
+
+::: nodropcap
+This paragraph opens the chapter, but has no drop cap and no small-capped first line.
+:::
+```
+
+Or run **Scriptorium: No drop cap on this paragraph** with the cursor in the paragraph; **Scriptorium: Let this
+paragraph have its drop cap** takes the markers out again and leaves the note as it was. The paragraph keeps its
+justified look. It is still the chapter's opening, so the paragraph after it does not take the drop cap instead; but
+where it is the note's first opening, the note's one drop cap goes to the next opening. The markers are hidden in
+Reading view and in an exported PDF, and small and faint in Live Preview, as the markers of centred text are
+(`::: {.nodropcap}` and `::: no-drop-cap` are read too). Leave a blank line, or a heading, before the opening marker
+and after the closing one. Lagrange knows the marker and its pen never writes it.
 
 ### Sets of drop caps: gwern.net's, your own, and drawn ones
 
@@ -174,7 +209,8 @@ are known and left as they are in this version (measured at a 22 px text size in
    the line, so a line that Reading view just fills can lose its last word, and justified lines space a little
    differently.
 7. **Centred and right-aligned text:** the `:::` marker lines show, small and faint, in the editor; Reading view
-   hides them and sets a line of space above and below.
+   hides them and sets a line of space above and below. The markers of `::: nodropcap` show the same way in the
+   editor and are hidden in Reading view.
 8. **Typewriter Mode** (shipped on) pads the top of the editor so that the cursor's line stays in place, so vertical
    positions in the window differ from Reading view by design.
 9. **Footnotes in the margin, callouts, image captions and the scene-break ornament under the cursor** are Reading
@@ -278,6 +314,8 @@ note sets it.
 - `> Quotation` creates an italic quotation.
 - `::: center` and `:::` on lines of their own, around some lines, centre them; `::: right` sets them to the right.
   `align: center` in a note's properties centres the whole note.
+- `::: nodropcap` and `:::` around a paragraph keep the drop cap off it; `dropcap-every: true` in a note's properties
+  gives every chapter opening of the note its drop cap (by default only the first has one).
 - `---` creates an ornamental scene break.
 - `dropcap: goudy` (or `yinit`, `plain`, `none`, or a set: `kanzlei`, `de-zs`, `Dropcat`, `Gene Wolfe`, `Ninit`, or one
   of your own) in a note's properties gives that note its own drop cap; `dropcap-aligned: true` lets its centred and

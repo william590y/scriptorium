@@ -350,6 +350,36 @@ body .markdown-rendered :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-op
   margin: -3.08em 0 0 calc(-1 * var(--scriptorium-initial-room));
 }
 
+/* ---------- Drop caps: a chapter opening without one ----------
+   A paragraph that opens a chapter but has no drop cap (.scriptorium-nodropcap, which the Scriptorium plugin puts on
+   it): one the writer kept without one, between the marker lines "::: nodropcap" and ":::", and, unless the vault
+   or the note asks for a drop cap under every heading, each opening after the note's first. It is set as an
+   opening paragraph is where there are no drop caps at all: justified, not indented, with no initial and no
+   small-capped first line. It is still the chapter's opening, so the paragraph after it has no drop cap either.
+   Its marker lines are not shown in Reading view; in Live Preview they are small and faint (the rules for centred
+   and right-aligned text), and the paragraph is an ordinary one. The plugin carries this section too, word for
+   word, in its own styles.css, so that an older snippet still sets these paragraphs. */
+body .markdown-rendered .el-p.scriptorium-nodropcap > p::first-letter {
+  float: none !important;
+  font: inherit !important;
+  color: inherit !important;
+  text-transform: none !important;
+  text-shadow: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+body .markdown-rendered .el-p.scriptorium-nodropcap > p::first-line {
+  font-variant-caps: normal !important;
+  letter-spacing: normal !important;
+}
+body .markdown-rendered .el-p.scriptorium-nodropcap > p::before {
+  content: none !important;
+}
+body .markdown-rendered .el-p.scriptorium-nodropcap > p {
+  text-align: justify !important;
+  text-indent: 0;
+}
+
 /* ---------- Drop caps in Live Preview: marks at the head of the line ----------
    The editor's opening line is set by the rules above and in section 5 (every rule for Reading view's paragraph
    names the line too, by the class scriptorium-opening that the Scriptorium plugin gives it). Where the paragraph
@@ -410,7 +440,7 @@ body .markdown-rendered :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-op
    before it, or under @supports where the rule has var() in it), float: inline-start (118) float: left, and a list
    item that is a formatting context of its own (display: flow-root list-item, 115) layout containment, which makes
    one as well. (Without :has(), 105, what follows a short paragraph begins below the initial.) */
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) > p::after,
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) > p::after,
 .markdown-source-view.mod-cm6.is-live-preview .cm-line.scriptorium-opening-end::after {
   content: "";
   display: block;
@@ -420,37 +450,37 @@ body .markdown-rendered :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-op
   margin-top: min(0px, calc(var(--scriptorium-initial-depth, 3.96em) - 3em * var(--line-height-normal, 1.45)));
 }
 @supports (height: 1lh) {   /* (not a declaration after the fallback: one with var() in it is kept, and fails only when it is used) */
-  .markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) > p::after,
+  .markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) > p::after,
   .markdown-source-view.mod-cm6.is-live-preview .cm-line.scriptorium-opening-end::after {
     height: max(0px, calc(3lh - var(--scriptorium-initial-depth, 3.96em)));
     margin-top: min(0px, calc(var(--scriptorium-initial-depth, 3.96em) - 3lh));
   }
 }
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align):has(+ .el-p:not(.scriptorium-align), + .el-ul, + .el-ol) > p::after {
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap):has(+ .el-p:not(.scriptorium-align, .scriptorium-nodropcap), + .el-ul, + .el-ol) > p::after {
   content: none;                                         /* a paragraph or a list follows: it goes round the initial */
 }
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align):has(+ .el-p > p > :is(.internal-embed, img):first-child) > p::after {
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap):has(+ .el-p > p > :is(.internal-embed, img):first-child) > p::after {
   content: "";                                           /* ...unless that paragraph is an image */
 }
 /* Two short paragraphs can both be beside the initial (Reading view sets no gap between paragraphs; a third begins
    on the third line and ends below it): what follows the last of them begins below the initial too. */
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) + .el-p:not(.scriptorium-align):not(:has(+ .el-p:not(.scriptorium-align))) > p::after,
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) + .el-p:not(.scriptorium-align) + .el-p:not(.scriptorium-align):not(:has(+ .el-p:not(.scriptorium-align))) > p::after {
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap):not(:has(+ .el-p:not(.scriptorium-align, .scriptorium-nodropcap))) > p::after,
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap):not(:has(+ .el-p:not(.scriptorium-align, .scriptorium-nodropcap))) > p::after {
   content: "";
   display: block;
   clear: left;
 }
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) + :is(.el-ul, .el-ol) > :is(ul, ol) {
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) + :is(.el-ul, .el-ol) > :is(ul, ol) {
   margin-block-start: calc(1em * var(--line-height-normal, 1.45));
   margin-block-start: 1lh;
 }
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) + :is(.el-ul, .el-ol) > :is(ul, ol) > li {
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) + :is(.el-ul, .el-ol) > :is(ul, ol) > li {
   display: flow-root list-item;
   margin-inline-start: 0;
   padding-inline-start: 3ch;                             /* Obsidian's indent of an item, as padding */
 }
 @supports not (display: flow-root list-item) {
-  .markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) + :is(.el-ul, .el-ol) > :is(ul, ol) > li {
+  .markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) + :is(.el-ul, .el-ol) > :is(ul, ol) > li {
     contain: layout;                                     /* (the item stays a list item, and is kept clear of the float all the same) */
   }
 }
@@ -459,10 +489,10 @@ body .markdown-rendered :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-op
 }
 /* A numbered item's number is a marker outside its box, and so outside what is kept clear: the number is set
    inside the item instead, where the marker stood (in figures, with a full stop, as Obsidian has it). */
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) + .el-ol > ol > li {
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) + .el-ol > ol > li {
   list-style-type: none;
 }
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) + .el-ol > ol > li::before {
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) + .el-ol > ol > li::before {
   content: counter(list-item) ". ";
   float: left;
   float: inline-start;
@@ -476,10 +506,10 @@ body .markdown-rendered :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-op
 /* A bullet that is the browser's own marker is outside the item's box too: an exported PDF has those (Reading view's
    bullets are Obsidian's, drawn inside the item). It is drawn inside the item instead, the size of the browser's disc
    and where the browser sets it (Chromium: a disc of a third of the ascent, 21 px left of the text at this size). */
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) + .el-ul > ul:not(.has-list-bullet) > li:not(.task-list-item) {
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) + .el-ul > ul:not(.has-list-bullet) > li:not(.task-list-item) {
   list-style-type: none;
 }
-.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align) + .el-ul > ul:not(.has-list-bullet) > li:not(.task-list-item)::before {
+.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap) + .el-ul > ul:not(.has-list-bullet) > li:not(.task-list-item)::before {
   content: "";
   float: left;
   float: inline-start;

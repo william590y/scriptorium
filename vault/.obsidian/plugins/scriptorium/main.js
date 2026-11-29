@@ -10,13 +10,13 @@ const INITIALS = [
   ['plain', 'Plain capital (Cormorant Garamond)'],
   ['none', 'None']
 ];
-const DEFAULT_SETTINGS = { fancyMode: false, initials: 'yinit', liveDropcaps: true, marginalia: true, imageFocus: true, tikzRepair: true };
+const DEFAULT_SETTINGS = { fancyMode: false, initials: 'yinit', liveDropcaps: true, dropcapEvery: false, marginalia: true, imageFocus: true, tikzRepair: true };
 
 /* Saved settings with every known key checked and defaulted; keys this version does not know are kept. */
 function normalizeSettings(saved) {
   const settings = Object.assign({}, saved && typeof saved === 'object' ? saved : {}, DEFAULT_SETTINGS);
   if (saved && typeof saved === 'object') {
-    for (const key of ['fancyMode', 'liveDropcaps', 'marginalia', 'imageFocus', 'tikzRepair']) {
+    for (const key of ['fancyMode', 'liveDropcaps', 'dropcapEvery', 'marginalia', 'imageFocus', 'tikzRepair']) {
       if (typeof saved[key] === 'boolean') settings[key] = saved[key];
     }
     // one of the four built in, or a set of drop caps by name ("set:Dropcat", "set:My initials"; see "Sets of drop caps")
@@ -783,16 +783,23 @@ function describeDownload(name, r) {
    "dropcap-aligned: true" for a note (the picker's "Also on centred and right-aligned text"). Such a block is a
    paragraph like any other: it has the drop cap where a chapter opens, and the paragraph after it has none.
 
+   The same markers keep the drop cap off one paragraph that is not aligned: "::: nodropcap" (or "::: {.nodropcap}")
+   and ":::" around it (the commands "No drop cap on this paragraph" and "Let this paragraph have its drop cap").
+   The paragraph stays as it was, justified, but where it opens a chapter it has no initial and no small-capped
+   first line; it is still the chapter's opening, so the paragraph after it does not take the initial instead. Its
+   marker lines are hidden as aligned text's are. See "One drop cap to a note" for how such a paragraph is marked.
+
    Reading view draws a note a section (a block) at a time and keeps a section for as long as its own text stays the
    same, so the marks are set from the note's text and each section's lines (alignPlan, sectionMarks), and set again
    for every section whenever the sections change (watchSizer). A page that is rendered all at once (Export to PDF,
    an embed) has no lines to go by: there the same plan is made from the blocks themselves (blockMarks). */
 
-const ALIGN_OPEN = /^ {0,3}:{3,}[ \t]*\{?[ \t]*\.?(center|centre|centered|centred|right)(?![\w-])([^{}\n]*)\}?[ \t]*:*[ \t]*$/i;
+const ALIGN_OPEN = /^ {0,3}:{3,}[ \t]*\{?[ \t]*\.?(center|centre|centered|centred|right|no-?drop-?cap)(?![\w-])([^{}\n]*)\}?[ \t]*:*[ \t]*$/i;
+const ALIGN_NODROP = /^no-?drop-?cap$/i;
 const ALIGN_CLOSE = /^ {0,3}:{3,}[ \t]*$/;
 const ALIGN_DROPCAP = /(^|[\s.])drop-?cap(?![\w-])/i;
 const ALIGN_CLASSES = ['scriptorium-align', 'scriptorium-align-center', 'scriptorium-align-right', 'scriptorium-align-dropcap',
-  'scriptorium-align-fence', 'scriptorium-align-lines', 'scriptorium-opens'];
+  'scriptorium-align-fence', 'scriptorium-align-lines', 'scriptorium-opens', 'scriptorium-nodropcap'];
 
 /* 'center' | 'right' from a word of the marker line or of the "align" property, or null. */
 function alignKind(word) {
@@ -801,11 +808,13 @@ function alignKind(word) {
 }
 
 /* A marker line read: {align, dropcap} for an opening line ("::: center", "::: right dropcap", "::: {.center}"),
+   {align: null, dropcap: false, nodrop: true} for the opening line of a paragraph without a drop cap ("::: nodropcap"),
    {close: true} for a closing one (":::"), or null for any other line. */
 function alignMarker(line) {
   const text = String(line == null ? '' : line);
   if (ALIGN_CLOSE.test(text)) return { close: true };
   const m = ALIGN_OPEN.exec(text);
+  if (m && ALIGN_NODROP.test(m[1])) return { align: null, dropcap: false, nodrop: true };
   return m ? { align: alignKind(m[1]), dropcap: ALIGN_DROPCAP.test(m[2]) } : null;
 }
 
@@ -816,19 +825,23 @@ function headingLevel(line) {
 }
 
 /* What a note's properties say of its alignment: {align: 'center' | 'right' | null, dropcap: whether its aligned
-   text may have drop caps ("dropcap-aligned: true")}. */
+   text may have drop caps ("dropcap-aligned: true"), every: whether each chapter opening has a drop cap or only the
+   note's first ("dropcap-every: true" or false; null where the note does not say, and the vault's setting holds)}. */
 function noteAlign(frontmatter) {
   const fm = frontmatter && typeof frontmatter === 'object' ? frontmatter : {};
   const yes = v => v === true || (typeof v === 'string' && /^(?:true|yes|on)$/i.test(v.trim()));
-  return { align: alignKind(typeof fm.align === 'string' ? fm.align : ''), dropcap: yes(fm['dropcap-aligned']) };
+  const no = v => v === false || (typeof v === 'string' && /^(?:false|no|off)$/i.test(v.trim()));
+  const every = yes(fm['dropcap-every']) ? true : no(fm['dropcap-every']) ? false : null;
+  return { align: alignKind(typeof fm.align === 'string' ? fm.align : ''), dropcap: yes(fm['dropcap-aligned']), every };
 }
 
 /* Where a note's text is aligned, from its lines: {lines, body, note, ranges}.
      body    the first line after the properties (0 without them)
-     note    {align, dropcap}: what the properties say (read from the lines themselves, or given as `note` where the
-             lines have no properties: a page rendered from its blocks)
-     ranges  [{align, dropcap, own, open, close, lead}] in order: the lines of the two markers; dropcap, whether the
-             block may have a drop cap (its own "dropcap", kept in `own`, or the note's); lead, whether a chapter
+     note    {align, dropcap, every}: what the properties say (read from the lines themselves, or given as `note`
+             where the lines have no properties: a page rendered from its blocks); see noteAlign
+     ranges  [{align, dropcap, own, nodrop, open, close, lead}] in order: the lines of the two markers; dropcap,
+             whether the block may have a drop cap (its own "dropcap", kept in `own`, or the note's); nodrop, whether
+             it is a paragraph kept without a drop cap ("::: nodropcap", align null, never a drop cap); lead, whether a chapter
              opening may come where the block stands: it is the first thing under a heading of level 1, 2 or 6 or
              at the top of a note without properties, but for other aligned blocks without a drop cap and one
              quotation (the epigraph the snippet allows for).
@@ -836,13 +849,15 @@ function noteAlign(frontmatter) {
 function alignPlan(lines, note) {
   const n = lines.length, blank = i => !/\S/.test(lines[i]);
   let body = 0;
-  const said = { align: null, dropcap: false };
+  const said = { align: null, dropcap: false, every: null };
   if (n && /^---[ \t]*$/.test(lines[0])) {
     for (let j = 1; j < n; j++) if (/^(?:---|\.\.\.)[ \t]*$/.test(lines[j])) { body = j + 1; break; }
     for (let j = 1; j < body - 1; j++) {
-      const m = /^(align|dropcap-aligned)[ \t]*:[ \t]*["']?([^"'#\n]*?)["']?[ \t]*(?:#.*)?$/i.exec(lines[j]);
-      if (m && m[1].toLowerCase() === 'align') said.align = alignKind(m[2]);
-      else if (m) said.dropcap = /^(?:true|yes|on)$/i.test(m[2].trim());
+      const m = /^(align|dropcap-aligned|dropcap-every)[ \t]*:[ \t]*["']?([^"'#\n]*?)["']?[ \t]*(?:#.*)?$/i.exec(lines[j]);
+      const key = m ? m[1].toLowerCase() : '';
+      if (key === 'align') said.align = alignKind(m[2]);
+      else if (key === 'dropcap-aligned') said.dropcap = /^(?:true|yes|on)$/i.test(m[2].trim());
+      else if (key === 'dropcap-every') said.every = /^(?:true|yes|on)$/i.test(m[2].trim()) ? true : /^(?:false|no|off)$/i.test(m[2].trim()) ? false : null;
     }
   }
   const of = note || said;
@@ -857,10 +872,11 @@ function alignPlan(lines, note) {
     if (!m) continue;
     if (m.close) {
       if (open && (k === n - 1 || blank(k + 1) || headingLevel(lines[k + 1]))) {
-        ranges.push({ align: open.align, dropcap: open.dropcap || of.dropcap, own: open.dropcap, open: open.at, close: k, lead: false });
+        if (open.nodrop) ranges.push({ align: null, dropcap: false, own: false, nodrop: true, open: open.at, close: k, lead: false });
+        else ranges.push({ align: open.align, dropcap: open.dropcap || of.dropcap, own: open.dropcap, open: open.at, close: k, lead: false });
         open = null;
       }
-    } else if (k === body || blank(k - 1) || headingLevel(lines[k - 1])) open = { align: m.align, dropcap: m.dropcap, at: k };
+    } else if (k === body || blank(k - 1) || headingLevel(lines[k - 1])) open = { align: m.align, dropcap: m.dropcap, nodrop: Boolean(m.nodrop), at: k };
   }
   // What stands above each block: a chapter opening may come there, or not.
   const closes = new Map();
@@ -870,7 +886,7 @@ function alignPlan(lines, note) {
     if (j < body) return body === 0;
     const level = headingLevel(lines[j]);
     if (level) return level <= 2 || level === 6;
-    if (closes.has(j)) { const r = closes.get(j); return r.lead && !r.dropcap; }
+    if (closes.has(j)) { const r = closes.get(j); return r.lead && !r.dropcap && !r.nodrop; }   // (a paragraph without its drop cap is the opening all the same)
     if (/^ {0,3}(?:=+|-+)[ \t]*$/.test(lines[j]) && j > body && !blank(j - 1) && !headingLevel(lines[j - 1])) return true;   // a heading underlined
     if (!quote) return false;
     let q = j;
@@ -884,23 +900,27 @@ function alignPlan(lines, note) {
 /* The marks of one block of a note, which takes the lines from..to: null where nothing is aligned, else
    {align, dropcap, first, last, fence, opens}: first and last, whether the block begins with the opening marker and
    ends with the closing one (lines that are not shown); fence, whether it is nothing but markers; opens, whether a
-   chapter opening may follow it (see above). Pure. */
+   chapter opening may follow it (see above). A block of "::: nodropcap" has align null and nodrop true, and passes
+   the opening on only where it is its opening marker alone. Pure. */
 function sectionMarks(plan, from, to) {
   const r = plan.ranges.find(x => x.close >= from && x.open <= to);
   if (!r) return plan.note.align && from >= plan.body ? { align: plan.note.align, dropcap: plan.note.dropcap, first: false, last: false, fence: false, opens: false } : null;
   const first = r.open >= from, last = r.close <= to;
   let fence = true;
   for (let k = Math.max(from, r.open); k <= Math.min(to, r.close) && fence; k++) if (k !== r.open && k !== r.close && /\S/.test(plan.lines[k])) fence = false;
+  if (r.nodrop) return { align: null, nodrop: true, dropcap: false, first, last, fence, opens: r.lead && first && fence };
   return { align: r.align, dropcap: r.dropcap, first, last, fence, opens: r.lead && (r.dropcap ? first && fence : last) };
 }
 
-/* The classes that say so on the block (the snippet's rules read them). */
+/* The classes that say so on the block (the snippet's rules read them). marks.plain (see readingMarks): the block is
+   a chapter opening that has no drop cap. */
 function alignClasses(marks) {
   if (!marks) return [];
-  const out = ['scriptorium-align', `scriptorium-align-${marks.align}`];
-  if (marks.dropcap) out.push('scriptorium-align-dropcap');
+  const out = marks.align ? ['scriptorium-align', `scriptorium-align-${marks.align}`] : [];
+  if (marks.align && marks.dropcap) out.push('scriptorium-align-dropcap');
   if (marks.fence) out.push('scriptorium-align-fence');
   if (marks.opens) out.push('scriptorium-opens');
+  if (marks.plain) out.push('scriptorium-nodropcap');
   return out;
 }
 
@@ -916,16 +936,18 @@ function blockLines(tag, text, title) {
 }
 
 /* The marks of blocks that were rendered all at once (a page about to be printed, an embed): blocks is
-   [{tag, text, title}] in order, note is the note's own alignment (noteAlign). → the marks of each. Pure. */
-function blockMarks(blocks, note) {
+   [{tag, text, title}] in order, note is the note's own alignment (noteAlign), every the vault's "A drop cap under
+   every heading". → the marks of each (readingMarks). Pure. */
+function blockMarks(blocks, note, every) {
   const lines = [], spans = [];
   for (const b of blocks) {
     const own = blockLines(b.tag, b.text, b.title);
     spans.push([lines.length, lines.length + own.length - 1]);
     lines.push(...own, '');
   }
-  const plan = alignPlan(lines, note || { align: null, dropcap: false });
-  return spans.map(([from, to]) => sectionMarks(plan, from, to));
+  const plan = alignPlan(lines, note || { align: null, dropcap: false, every: null });
+  const plain = plainOpenings(lines, plan, every);
+  return spans.map(([from, to]) => readingMarks(plan, plain, from, to));
 }
 
 /* What the commands change in a note, as edits of its lines: {line, insert} puts a new line before line `line` (which
@@ -936,13 +958,15 @@ function blockMarks(blocks, note) {
        blocks that are aligned already, those are given this alignment instead.
      kind null: the markers of the aligned blocks it touches are taken out.
    Centring and removing the alignment again leaves the note exactly as it was (unless a blank line had to be made
-   for the opening marker: a heading that stood against the paragraph above it). Pure. */
+   for the opening marker: a heading that stood against the paragraph above it). A paragraph kept without a drop cap
+   ("::: nodropcap") that is centred or set to the right becomes aligned text (which has none either); removing the
+   alignment leaves its markers. Pure. */
 function alignEdits(lines, from, to, kind) {
   const plan = alignPlan(lines), blank = i => !/\S/.test(lines[i] || '');
-  const touched = plan.ranges.filter(r => r.close >= from && r.open <= to);
+  const touched = plan.ranges.filter(r => r.close >= from && r.open <= to && (kind || !r.nodrop));
   if (touched.length) {
     if (!kind) return touched.flatMap(r => [{ line: r.open, remove: true }, { line: r.close, remove: true }]);
-    return touched.filter(r => r.align !== kind).map(r => ({ line: r.open, text: lines[r.open].replace(/cent(?:ered|red|er|re)|right/i, kind) }));
+    return touched.filter(r => r.align !== kind).map(r => ({ line: r.open, text: lines[r.open].replace(r.nodrop ? /no-?drop-?cap/i : /cent(?:ered|red|er|re)|right/i, kind) }));
   }
   from = Math.max(from, plan.body);
   to = Math.min(to, lines.length - 1);
@@ -962,12 +986,31 @@ function alignEdits(lines, from, to, kind) {
    opening marker. [] if it is so already; null if the line is in no aligned block. Pure. */
 function alignDropcapEdits(lines, line, on) {
   const r = alignPlan(lines).ranges.find(x => x.open <= line && x.close >= line);
-  if (!r) return null;
+  if (!r || r.nodrop) return null;
   if (r.own === Boolean(on)) return [];
   const text = lines[r.open];
   if (!on) return [{ line: r.open, text: text.replace(/[ \t]*\.?drop-?cap(?![\w-])/i, '') }];
   const m = /^( {0,3}:{3,}[ \t]*\{[^}\n]*?)[ \t]*\}(.*)$/.exec(text);
   return [{ line: r.open, text: m ? `${m[1]} .dropcap}${m[2]}` : text.replace(/[ \t]*:*[ \t]*$/, '') + ' dropcap' }];
+}
+
+/* The edits that keep the drop cap off the paragraph the line `line` is in (on: "::: nodropcap" and ":::" around
+   it, with a blank line made where a marker needs one), or that take those markers out again (on false). [] if it
+   is so already; null where the command has nothing to do: the line is in no paragraph, or in aligned text (which
+   has no drop cap anyway), or (to take them out) in no such paragraph. Pure. */
+function nodropcapEdits(lines, line, on) {
+  const plan = alignPlan(lines);
+  const r = plan.ranges.find(x => x.open <= line && x.close >= line);
+  if (!on) return r && r.nodrop ? [{ line: r.open, remove: true }, { line: r.close, remove: true }] : null;
+  if (r) return r.nodrop ? [] : null;
+  const b = noteBlocks(lines, plan.body).find(x => x.from <= line && x.to >= line);
+  if (!b || b.type !== 'p') return null;
+  const stands = i => /\S/.test(lines[i]) && !headingLevel(lines[i]);   // a line a marker may not stand against
+  const edits = [];
+  if (b.from > plan.body && stands(b.from - 1)) edits.push({ line: b.from, insert: '' });
+  edits.push({ line: b.from, insert: '::: nodropcap' }, { line: b.to + 1, insert: ':::' });
+  if (b.to + 1 < lines.length && stands(b.to + 1)) edits.push({ line: b.to + 1, insert: '' });
+  return edits;
 }
 
 /* The lines after the edits. Pure (the editor makes the same edits as changes: see alignCommand). */
@@ -1032,7 +1075,7 @@ function fenceLine(block, which, on) {
 function markAligned(el, marks) {
   const want = new Set(alignClasses(marks));
   const block = el.firstElementChild && /^(?:P|UL|OL|BLOCKQUOTE|H[1-6])$/.test(el.firstElementChild.tagName) && el.tagName === 'DIV' ? el.firstElementChild : el;
-  if (marks && !marks.fence && block.tagName === 'P' && !block.querySelector('br') && /\n/.test(block.textContent.trim())) want.add('scriptorium-align-lines');   // "Strict line breaks": a line is a line all the same
+  if (marks && marks.align && !marks.fence && block.tagName === 'P' && !block.querySelector('br') && /\n/.test(block.textContent.trim())) want.add('scriptorium-align-lines');   // "Strict line breaks": a line is a line all the same
   let changed = false;
   for (const c of ALIGN_CLASSES) if (el.classList.contains(c) !== want.has(c)) { el.classList.toggle(c, want.has(c)); changed = true; }
   if (el.querySelector) {
@@ -1045,14 +1088,14 @@ function markAligned(el, marks) {
 }
 
 /* Marks the blocks of something rendered all at once: the element children of `container`, each a block or the
-   <div> around one (as on a page about to be printed). */
-function alignBlocks(container, note) {
+   <div> around one (as on a page about to be printed). every: the vault's "A drop cap under every heading". */
+function alignBlocks(container, note, every) {
   const els = Array.from(container.children).filter(el => !el.classList.contains('mod-footer') && !el.classList.contains('markdown-preview-pusher'));
   const blocks = els.map(el => {
     const inner = el.tagName !== 'DIV' ? el : Array.from(el.children).find(c => c.tagName === 'PRE') || (el.children.length === 1 ? el.firstElementChild : el);
     return { tag: inner.tagName, text: el.textContent, title: el.classList.contains('mod-header') };
   });
-  blockMarks(blocks, note).forEach((marks, i) => markAligned(els[i], marks));
+  blockMarks(blocks, note, every).forEach((marks, i) => markAligned(els[i], marks));
 }
 
 /* Live Preview: the lines of an aligned block stay ordinary lines of the editor, each with a class the snippet sets
@@ -1069,6 +1112,10 @@ function alignExtension() {
     if (!plan.ranges.length && !plan.note.align) return nothing;
     const builder = new RangeSetBuilder();
     for (const r of plan.ranges) {
+      if (r.nodrop) {   // a paragraph without a drop cap: its lines are as they were, its two markers small and faint
+        for (const k of [r.open, r.close]) { const at = state.doc.line(k + 1).from; builder.add(at, at, deco('scriptorium-align-fence')); }
+        continue;
+      }
       for (let k = r.open; k <= r.close; k++) {
         const at = state.doc.line(k + 1).from;
         builder.add(at, at, deco(`scriptorium-align scriptorium-align-${r.align}${k === r.open || k === r.close ? ' scriptorium-align-fence' : ''}`));
@@ -1242,32 +1289,85 @@ function linesDropcap(lines, body) {
    the initial, each with its marker, and those below it are back at the margin; list is [from, to], the list's
    lines, and items is besideItems of them) and 'clear' for everything else, which begins below the initial: a quotation, a callout, code, a table, a
    heading, an image, mathematics, a rule, aligned text, and the end of the note. Pure. */
-function openingPlan(lines, plan) {
+function openingPlan(lines, plan, every) {
   plan = plan || alignPlan(lines);
-  const out = [], blocks = noteBlocks(lines, plan.body);
-  let prev = plan.body === 0 ? 'opens' : 'other', before = 'other';   // the title's block stands first where there are no properties
+  const out = [], found = openingBlocks(lines, plan, every), blocks = found.blocks;
   const follows = at => {
     const next = blocks[at + 1];
     if (!next) return { after: 'clear', list: null, items: null };
-    if (next.type === 'p' && !sectionMarks(plan, next.from, next.to) && !/^\s*!\[/.test(lines[next.from])) return { after: 'text', list: null, items: null };
+    const m = next.type === 'p' ? sectionMarks(plan, next.from, next.to) : null;
+    if (next.type === 'p' && !(m && (m.align || m.fence)) && !/^\s*!\[/.test(lines[next.from])) return { after: 'text', list: null, items: null };
     if (next.type === 'other' && BLOCK.list.test(lines[next.from])) return { after: 'list', list: [next.from, next.to], items: besideItems(lines, next.from, next.to) };
     return { after: 'clear', list: null, items: null };
   };
+  for (const o of found.openings) {
+    if (o.plain || !o.lettered) continue;
+    const { first, last, marks } = o, standing = Boolean(marks && marks.align);
+    const text = lines.slice(first, last + 1).map(l => shownLine(l).replace(/\s+$/, '')).join('\n').replace(/^\s+/, '');
+    const lone = /^(\s*\p{P}*[\p{L}\p{N}]\p{P}*)([ \t]+)\S/u.exec(lines[first]);
+    out.push(Object.assign({ line: first, text, standing, led: /^\s*[*_~=\[`\\]/.test(lines[first]), gap: lone && !standing ? [lone[1].length, lone[1].length + lone[2].length] : null, end: last }, follows(o.at)));
+  }
+  return out;
+}
+
+/* ==========================================================
+   One drop cap to a note
+   ==========================================================
+   A note has one drop cap, on its first chapter opening; the openings after it (under each later heading) are set
+   as the snippet sets any opening paragraph without its initial: justified, not indented, with no initial and no
+   small-capped first line. The vault's setting "A drop cap under every heading" gives every opening its drop cap
+   again, and the property "dropcap-every: true" (or false) says so for one note, whatever the vault says. A
+   paragraph kept without a drop cap ("::: nodropcap") is an opening without one in any case: where it is the first,
+   the drop cap goes to the next opening. Aligned text that asked for a standing initial keeps it. An opening that
+   begins with an embedded file, mathematics or a comment has no initial and does not take the note's one; an
+   opening that begins with an HTML tag does take it (Reading view draws the first letter after the tag).
+
+   Reading view decides which paragraph opens a chapter by what stands before it (the snippet's rules), so an
+   opening without its drop cap carries the class scriptorium-nodropcap (readingMarks), which the snippet's rules
+   for such paragraphs read; Live Preview simply leaves it without the opening's classes (openingPlan). */
+
+/* Where the chapter openings of a note are, from its lines: {blocks, openings}, blocks being noteBlocks of them and
+   openings [{at, first, last, marks, plain, lettered}]: at, the block's place in blocks; first and last, the lines
+   of its text (inside its markers); marks, its sectionMarks; plain, whether it has no drop cap (see above);
+   lettered, whether it begins with a letter Live Preview can set as the initial. every: the vault's "A drop cap
+   under every heading" (the note's property wins). Pure. */
+function openingBlocks(lines, plan, every) {
+  plan = plan || alignPlan(lines);
+  const blocks = noteBlocks(lines, plan.body), openings = [];
+  const each = plan.note && typeof plan.note.every === 'boolean' ? plan.note.every : Boolean(every);
+  let prev = plan.body === 0 ? 'opens' : 'other', before = 'other', taken = false;   // the title's block stands first where there are no properties
   for (let at = 0; at < blocks.length; at++) {
     const b = blocks[at];
     const marks = sectionMarks(plan, b.from, b.to);
-    if (b.type === 'p' && (prev === 'opens' || (prev === 'quote' && before === 'opens')) && !(marks && (marks.fence || !marks.dropcap))) {
+    if (b.type === 'p' && (prev === 'opens' || (prev === 'quote' && before === 'opens')) && !(marks && (marks.fence || (marks.align && !marks.dropcap)))) {
       const first = marks && marks.first ? b.from + 1 : b.from, last = marks && marks.last ? b.to - 1 : b.to;
-      if (first <= last && !/^\s*(?:!\[|\$|%%|<)/.test(lines[first])) {
-        const text = lines.slice(first, last + 1).map(l => shownLine(l).replace(/\s+$/, '')).join('\n').replace(/^\s+/, '');
-        const lone = /^(\s*\p{P}*[\p{L}\p{N}]\p{P}*)([ \t]+)\S/u.exec(lines[first]);
-        out.push(Object.assign({ line: first, text, standing: Boolean(marks), led: /^\s*[*_~=\[`\\]/.test(lines[first]), gap: lone && !marks ? [lone[1].length, lone[1].length + lone[2].length] : null, end: last }, follows(at)));
+      if (first <= last) {
+        const standing = Boolean(marks && marks.align);
+        const takes = !/^\s*(?:!\[|\$|%%)/.test(lines[first]);
+        const plain = Boolean(marks && marks.nodrop) || (!each && taken && !standing);
+        if (takes && !plain) taken = true;
+        openings.push({ at, first, last, marks, plain, lettered: takes && !/^\s*</.test(lines[first]) });
       }
     }
     before = prev;
     prev = (b.type === 'heading' && (b.level <= 2 || b.level === 6)) || (marks && marks.opens) ? 'opens' : b.type === 'quote' ? 'quote' : 'other';
   }
-  return out;
+  return { blocks, openings };
+}
+
+/* The chapter openings of a note that have no drop cap (see above): [[first, last]], the lines of each one's text.
+   Pure. */
+function plainOpenings(lines, plan, every) {
+  return openingBlocks(lines, plan, every).openings.filter(o => o.plain).map(o => [o.first, o.last]);
+}
+
+/* The marks of the block that takes the lines from..to (sectionMarks), and plain: true where the block is one of
+   the openings without a drop cap (plain, as plainOpenings gives them; alignClasses gives it scriptorium-nodropcap).
+   Pure. */
+function readingMarks(plan, plain, from, to) {
+  const marks = sectionMarks(plan, from, to);
+  if (!(plain || []).some(([first]) => first >= from && first <= to)) return marks;
+  return Object.assign({ align: null, dropcap: false, first: false, last: false, fence: false, opens: false }, marks, { plain: true });
 }
 
 /* How many lines of a list after an opening paragraph are marked in the editor: an initial is three lines deep and
@@ -1345,7 +1445,7 @@ function dropcapExtension(plugin) {
   };
   const read = state => {
     const { lines, plan } = docPlan(state.doc);
-    return { said: linesDropcap(lines, plan.body), openings: openingPlan(lines, plan) };
+    return { said: linesDropcap(lines, plan.body), openings: openingPlan(lines, plan, plugin.settings.dropcapEvery) };
   };
   const gap = Decoration.mark({ class: 'scriptorium-opening-gap' });   // the space after an initial that is a word by itself
   const below = Decoration.line({ class: 'scriptorium-opening-end' });   // the paragraph's last line, where what follows begins below the initial
@@ -1400,7 +1500,7 @@ function dropcapExtension(plugin) {
         again = true;
       }
       for (const e of tr.effects) {
-        if (e.is(refresh)) again = true;
+        if (e.is(refresh)) { next = Object.assign({}, next, read(tr.state)); again = true; }   // (the vault's "A drop cap under every heading" may have changed)
         else if (e.is(preview)) { next = Object.assign({}, next, { shown: e.value.which === undefined ? null : { which: e.value.which, said: next.said }, inked: Boolean(e.value.ink) }); again = true; }
         else if (e.is(ink)) { next = Object.assign({}, next, { inked: Boolean(e.value) }); again = true; }
       }
@@ -1698,6 +1798,12 @@ class ScriptoriumSettings extends PluginSettingTab {
         .setValue(settings.liveDropcaps)
         .onChange(value => this.plugin.updateSettings({ liveDropcaps: value })));
     new Setting(el)
+      .setName('A drop cap under every heading (new)')
+      .setDesc('Off by default: a note has one drop cap, on its first chapter opening, and the paragraphs that open the later chapters are set justified, with no initial and no small-capped first line. On: every paragraph that opens a chapter (the first under a heading of level 1, 2 or 6) has its drop cap, as before 1.7.0. A note can say otherwise for itself with the property “dropcap-every: true” (or false). A paragraph between “::: nodropcap” and “:::” never has one.')
+      .addToggle(toggle => toggle
+        .setValue(settings.dropcapEvery)
+        .onChange(value => this.plugin.updateSettings({ dropcapEvery: value })));
+    new Setting(el)
       .setName('Repair TikZJax rendering')
       .setDesc('On by default. The TikZJax plugin (0.5.2), which draws tikz figures, can leave a figure on its spinner for ever when the figure is shown in a panel (a chat, a sidebar), can stop drawing figures altogether after one goes wrong inside it, and shows an error in a figure only as a broken picture. With this on, Scriptorium stands beside TikZJax while it runs: the figure is drawn where its spinner is, a figure left behind is drawn all the same, and an error shows what TeX said. None of TikZJax’s files is changed, and another version of TikZJax is left alone. Off: TikZJax exactly as it comes.')
       .addToggle(toggle => toggle
@@ -1855,7 +1961,9 @@ function keepFirstLineWords(p) {
     ? block.classList.contains('scriptorium-dropcap-none') : document.body.classList.contains('scriptorium-initials-none');
   // Nor on centred or right-aligned text, unless the writer asked for a drop cap there.
   const aligned = block && block.classList.contains('scriptorium-align') && !block.classList.contains('scriptorium-align-dropcap');
-  if (!p.isConnected || !p.matches(KEEP_SEL) || none || aligned) return;
+  // Nor on an opening without its drop cap ("::: nodropcap", or an opening after the note's one: see "One drop cap to a note").
+  const plain = block && block.classList.contains('scriptorium-nodropcap');
+  if (!p.isConnected || !p.matches(KEEP_SEL) || none || aligned || plain) return;
   const nodes = [], walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = walker.nextNode())) if (!n.parentElement.closest('mjx-container, .math, code')) nodes.push(n);
@@ -5922,6 +6030,10 @@ class Scriptorium extends Plugin {
       ['aligned-dropcap-on', 'Use a drop cap on this aligned paragraph', true],
       ['aligned-dropcap-off', 'Remove the drop cap from this aligned paragraph', false],
     ]) this.addCommand({ id, name, editorCheckCallback: (checking, editor) => this.alignDropcapCommand(editor, on, checking) });
+    for (const [id, name, on] of [
+      ['nodropcap-on', 'No drop cap on this paragraph', true],
+      ['nodropcap-off', 'Let this paragraph have its drop cap', false],
+    ]) this.addCommand({ id, name, editorCheckCallback: (checking, editor) => this.nodropcapCommand(editor, on, checking) });
     this.registerEvent(this.app.workspace.on('css-change', () => this.recheck()));
     if (document.fonts) this.registerDomEvent(document.fonts, 'loadingdone', () => this.recheck());
 
@@ -6141,7 +6253,7 @@ class Scriptorium extends Plugin {
     body.classList.toggle('scriptorium-fancy', s.fancyMode);
     for (const [value] of INITIALS) body.classList.toggle(`scriptorium-initials-${value}`, value === s.initials && value !== 'yinit');
     dressPrint(page, null);
-    try { alignBlocks(page, noteAlign(frontmatter)); } catch (e) { /* printed as it is */ }
+    try { alignBlocks(page, noteAlign(frontmatter), this.settings.dropcapEvery); } catch (e) { /* printed as it is */ }
     const shapes = [];
     for (const child of Array.from(page.children)) if (child.tagName === 'DIV' && !child.classList.contains('mod-header')) shapes.push(this.mark(child, which, path));
     const faces = document.getElementById('scriptorium-dropcap-fonts');   // the fonts of the writer's sets
@@ -6484,24 +6596,44 @@ class Scriptorium extends Plugin {
       const info = ctx && typeof ctx.getSectionInfo === 'function' ? ctx.getSectionInfo(el) : null;
       if (!info) {
         const note = noteAlign(ctx && ctx.frontmatter);
-        if (note.align || /(?:^|\n)\s*:{3,}/.test(el.textContent)) alignBlocks(el, note);
+        const every = typeof note.every === 'boolean' ? note.every : this.settings.dropcapEvery;
+        if (note.align || !every || /(?:^|\n)\s*:{3,}/.test(el.textContent)) alignBlocks(el, note, this.settings.dropcapEvery);
         return;
       }
       this.sections.set(el, ctx);
-      markAligned(el, sectionMarks(this.planFor(info.text), info.lineStart, info.lineEnd));
+      markAligned(el, this.marksFor(info));
       this.watchSizer(el.parentElement);
     } catch (e) { /* never break rendering */ }
   }
 
-  /* The alignment of a note from its text, kept for the notes drawn last (every block of a note asks for it). */
+  /* The alignment of a note from its text, and its openings without a drop cap, kept for the notes drawn last
+     (every block of a note asks for them): {plan, plain}. */
   planFor(text) {
-    let hit = this.plans.find(p => p.text === text);
+    const every = Boolean(this.settings.dropcapEvery);
+    let hit = this.plans.find(p => p.text === text && p.every === every);
     if (!hit) {
-      hit = { text, plan: alignPlan(String(text).split(/\r?\n/)) };
+      const lines = String(text).split(/\r?\n/), plan = alignPlan(lines);
+      hit = { text, every, plan, plain: plainOpenings(lines, plan, every) };
       this.plans.unshift(hit);
       this.plans.length = Math.min(this.plans.length, 6);
     }
-    return hit.plan;
+    return hit;
+  }
+
+  /* The marks of a block of Reading view, from what getSectionInfo says of it. */
+  marksFor(info) {
+    const hit = this.planFor(info.text);
+    return readingMarks(hit.plan, hit.plain, info.lineStart, info.lineEnd);
+  }
+
+  /* Sets the marks of every block of Reading view again (the vault's "A drop cap under every heading" changed). */
+  realignAll() {
+    this.plans = [];
+    for (const [sizer, watch] of this.sizers) {
+      if (!sizer.isConnected) continue;
+      watch.text = null;
+      this.realign(sizer, watch);
+    }
   }
 
   /* Reading view keeps a block it has drawn for as long as the block's own text stays the same, and takes blocks
@@ -6533,7 +6665,7 @@ class Scriptorium extends Plugin {
       for (const el of blocks) {
         if (!all && !added.has(el)) continue;
         const info = lines(el);
-        if (info && markAligned(el, sectionMarks(this.planFor(info.text), info.lineStart, info.lineEnd))) changed = true;
+        if (info && markAligned(el, this.marksFor(info))) changed = true;
       }
     } catch (e) { /* never break rendering */ }
     if (changed) this.recheck();   // an opening paragraph may have become one, or stopped being one
@@ -6575,6 +6707,17 @@ class Scriptorium extends Plugin {
     const block = alignPlan(lines).ranges.find(r => r.open <= line && r.close >= line);
     this.editLines(editor, edits);
     if (on && block && !block.lead) new Notice('A drop cap is drawn where a chapter opens: this text will have one when it is the first paragraph under a heading.', 8000);
+    return true;
+  }
+
+  /* "No drop cap on this paragraph" (on: "::: nodropcap" and ":::" around the paragraph at the cursor) and "Let this
+     paragraph have its drop cap" (the markers taken out again): offered where there is something to do. */
+  nodropcapCommand(editor, on, checking) {
+    const lines = editor.getValue().split('\n'), line = editor.getCursor('head').line;
+    const edits = nodropcapEdits(lines, line, on);
+    if (!edits || !edits.length) return false;
+    if (checking) return true;
+    this.editLines(editor, edits);
     return true;
   }
 
@@ -6662,6 +6805,8 @@ class Scriptorium extends Plugin {
     }
     if (changed && this.kept) this.recheck();   // a different initial changes the opening line
     if (this.dropcapSets && this.lastInitials !== s.initials) { this.lastInitials = s.initials; this.remarkAll(); }
+    if (this.lastEvery !== undefined && this.lastEvery !== s.dropcapEvery) { this.realignAll(); this.refreshEditors(); if (this.kept) this.recheck(); }
+    this.lastEvery = s.dropcapEvery;
     body.classList.toggle('scriptorium-image-focus', s.imageFocus);
     if (!s.imageFocus && this.imageFocus) this.imageFocus.close();
     if (this.marginalia) this.marginalia.refreshSoon();
@@ -6695,7 +6840,7 @@ Object.assign(module.exports, {
   DIAGRAM_PLUGINS, installDiagramPlugins, diagramPluginsWanted, diagramPluginsNote, versionAtLeast,
   noteDropcap, dropcapChoices, markDropcap, dropcapMarks, isPrintPage, dressPrint,
   noteBlocks, shownLine, linesDropcap, openingPlan, besideItems, openingLine, dropcapExtension,
-  alignKind, alignMarker, noteAlign, alignPlan, sectionMarks, alignClasses, blockLines, blockMarks, alignEdits, alignDropcapEdits, applyLineEdits, lineAfterEdits, markAligned,
+  alignKind, alignMarker, noteAlign, alignPlan, sectionMarks, alignClasses, blockLines, blockMarks, alignEdits, alignDropcapEdits, nodropcapEdits, openingBlocks, plainOpenings, readingMarks, applyLineEdits, lineAfterEdits, markAligned,
   openingLetter, dropcapFile, describeSet, setName, sanitizeSvg, checkDropcapFile, BUNDLED_SETS, YOUR_OWN_SETS, DROPCAP_FOLDER,
   seedOf, fontFaces, setLabel, monoMask, downloadPlan, fetchDropcapSet, describeDownload, sizeText,
   RCLONE, SYNC_SENTINEL, SYNC_DEFAULTS, SYNC_TIMES, SYNC_CONFLICT, SYNC_CLIENT_STEPS, syncSettings, syncUserDir, syncPaths, syncVaultId, syncReadJson, syncWriteJson,

@@ -97,7 +97,8 @@
   } catch (e) { /* not the desktop app: the window is as it is */ }
   const resize = async width => { if (win) { win.setBounds({ x: layout.bounds.x, y: layout.bounds.y, width, height: 900 }); await sleep(450); } };
   ws.leftSplit.collapse(); ws.rightSplit.collapse();
-  const saved = { initials: plugin.settings.initials, fancy: plugin.settings.fancyMode, live: plugin.settings.liveDropcaps };
+  const saved = { initials: plugin.settings.initials, fancy: plugin.settings.fancyMode, live: plugin.settings.liveDropcaps, every: plugin.settings.dropcapEvery };
+  await plugin.updateSettings({ dropcapEvery: true });   // (its notes have a chapter under each heading, each with its drop cap: see "One drop cap to a note")
   const settle = options.settle || 0;
 
   const cmOf = () => leaf.view.editor.cm;
@@ -804,7 +805,7 @@
       } finally { style.remove(); app.workspace.trigger('css-change'); await sleep(300); }
     });
   } finally {
-    await plugin.updateSettings({ initials: saved.initials, fancyMode: saved.fancy, liveDropcaps: saved.live });
+    await plugin.updateSettings({ initials: saved.initials, fancyMode: saved.fancy, liveDropcaps: saved.live, dropcapEvery: Boolean(saved.every) });
     try { if (webFrame) webFrame.setZoomFactor(layout.zoom || 1); if (win && layout.bounds) win.setBounds(layout.bounds); } catch (e) { /* as it is */ }
     if (!layout.left) ws.leftSplit.expand();
     if (!layout.right) ws.rightSplit.expand();
