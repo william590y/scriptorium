@@ -928,12 +928,36 @@ test('aligned text: the commands for a drop cap write “dropcap” on the block
   assert.deepEqual(S.alignDropcapEdits(['::: center :::', 'x', ':::'], 1, true), [{ line: 0, text: '::: center dropcap' }]);
 });
 
+test('aligned text: a diagram between the markers is set as the text around it (alignAt, and the snippet in Live Preview)', () => {
+  const lines = ['# Title', '', '::: center', '```mermaid', 'flowchart TD', '  A --> B', '```', ':::', '', 'Text.', '', '::: right', '$$', 'x', '$$', ':::', '', '::: nodropcap', 'Plain.', ':::'];
+  const p = S.alignPlan(lines);
+  assert.equal(S.alignAt(p, 2), null, 'the opening marker line is no part of what it aligns');
+  assert.equal(S.alignAt(p, 3), 'center', 'the diagram, which Live Preview draws from its first line');
+  assert.equal(S.alignAt(p, 6), 'center');
+  assert.equal(S.alignAt(p, 7), null, 'nor the closing one');
+  assert.equal(S.alignAt(p, 9), null);
+  assert.equal(S.alignAt(p, 12), 'right');
+  assert.equal(S.alignAt(p, 18), null, 'a paragraph without its drop cap is not aligned');
+  const whole = S.alignPlan(['---', 'align: center', '---', '```mermaid', 'flowchart TD', '```']);
+  assert.equal(S.alignAt(whole, 1), null, 'the properties');
+  assert.equal(S.alignAt(whole, 3), 'center', 'a note centred as a whole');
+  assert.equal(S.alignAt(S.alignPlan(['::: center', '```mermaid', 'x', '```']), 1), null, 'a block that is not closed aligns nothing');
+  const css = fs.readFileSync(path.join(VAULT, '.obsidian', 'snippets', 'manuscript.css'), 'utf8');
+  assert.match(css, /\.is-live-preview \.cm-embed-block\.scriptorium-embed-center,[^{]*\{\s*text-align: center !important;/);
+  assert.match(css, /\.is-live-preview \.cm-embed-block\.scriptorium-embed-right,[^{]*\{\s*text-align: right !important;/);
+  assert.match(css, /\.scriptorium-embed-center \.mermaid > svg,[^{]*\{\s*margin-inline: auto !important;/);
+  assert.match(css, /\.scriptorium-embed-right \.mermaid > svg,[^{]*\{\s*margin-inline: auto 0 !important;/);
+  assert.match(css, /\.markdown-rendered \.scriptorium-align-center \.mermaid > svg \{\s*margin-inline: auto !important;/, 'Reading view and PDF export too');
+  const src = fs.readFileSync(path.join(VAULT, '.obsidian', 'plugins', 'scriptorium', 'main.js'), 'utf8');
+  assert.match(src, /return \[field, embeds\];/, 'the Live Preview extension marks the blocks drawn in place of lines');
+});
+
 test('aligned text: the snippet sets it, shows no marker, gives it no drop cap unless asked, and opens the chapter after it', () => {
   const css = fs.readFileSync(path.join(VAULT, '.obsidian', 'snippets', 'manuscript.css'), 'utf8');
   assert.match(css, /\.scriptorium-align-center[^{]*\{\s*text-align: center !important;/);
   assert.match(css, /\.scriptorium-align-right[^{]*\{\s*text-align: right !important;/);
-  assert.match(css, /\.is-live-preview \.cm-line\.scriptorium-align-center,[^{]*\{\s*text-align: center;/);
-  assert.match(css, /\.is-live-preview \.cm-line\.scriptorium-align-right,[^{]*\{\s*text-align: right;/);
+  assert.match(css, /\.is-live-preview \.cm-line\.scriptorium-align-center:not\(\.HyperMD-codeblock\),[^{]*\{\s*text-align: center;/);
+  assert.match(css, /\.is-live-preview \.cm-line\.scriptorium-align-right:not\(\.HyperMD-codeblock\),[^{]*\{\s*text-align: right;/);
   assert.match(css, /\.scriptorium-align-fence,\s*\.markdown-rendered span\.scriptorium-fence \{\s*display: none;/);
   assert.match(css, /\.el-p\.scriptorium-align:not\(\.scriptorium-align-dropcap\) > p::first-letter \{[^}]*float: none !important;[^}]*font: inherit !important;/);
   assert.match(css, /\.el-p\.scriptorium-align:not\(\.scriptorium-align-dropcap\) > p::first-line \{[^}]*font-variant-caps: normal !important;/);

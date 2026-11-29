@@ -269,7 +269,8 @@ Between the markers every line of the note is a line on the page (verse needs no
 blank line parts two stanzas. Leave a blank line, or a heading, before the opening marker and after the closing one;
 a block that is not closed aligns nothing. The text is aligned in Reading view, in Live Preview (where the two
 markers stay, small and faint) and in an exported PDF; Source mode shows it as you typed it. To align a whole note,
-give it the property `align: center` or `align: right`.
+give it the property `align: center` or `align: right`. A Mermaid diagram, a math block or a table between the
+markers is aligned with the text, in Live Preview as in Reading view (code blocks stay at the left).
 
 The markers are the fenced container of Pandoc and markdown-it (`::: {.center}` is read too), so the note stays plain
 Markdown: Pandoc centres the block as Scriptorium does, and a program that does not know the markers shows them as
