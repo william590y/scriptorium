@@ -52,7 +52,7 @@ import zipfile
 from pathlib import Path
 
 PACKAGE_URL = "https://williamliaw.com/assets/downloads/Scriptorium.zip"
-PACKAGE_SHA256 = "60915888fccb342ed46221f0a41a373b354a962b4a8396178f0dd5b4e34b33a7"   # the same pin as the installers'
+PACKAGE_SHA256 = "0345687734e6a018fa09e1522978ce269afd39873cd53245811882b64c64b5c9"   # the same pin as the installers'
 
 OBS = ".obsidian"
 BACKUP_PREFIX = "scriptorium-backup-"

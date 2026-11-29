@@ -267,13 +267,13 @@ body .markdown-rendered .scriptorium-opens + .el-p > p {
 .markdown-rendered p.scriptorium-align-lines {
   white-space: pre-line;                                 /* with "Strict line breaks" on, a line is a line here all the same */
 }
-.markdown-source-view.mod-cm6.is-live-preview .cm-line.scriptorium-align-center,
+.markdown-source-view.mod-cm6.is-live-preview .cm-line.scriptorium-align-center:not(.HyperMD-codeblock),
 .markdown-source-view.mod-cm6.is-live-preview .cm-content.scriptorium-align-note-center > .cm-line:not(.scriptorium-align-right, .HyperMD-codeblock, .HyperMD-table-row) {
   text-align: center;
   -webkit-hyphens: manual;
   hyphens: manual;
 }
-.markdown-source-view.mod-cm6.is-live-preview .cm-line.scriptorium-align-right,
+.markdown-source-view.mod-cm6.is-live-preview .cm-line.scriptorium-align-right:not(.HyperMD-codeblock),
 .markdown-source-view.mod-cm6.is-live-preview .cm-content.scriptorium-align-note-right > .cm-line:not(.scriptorium-align-center, .HyperMD-codeblock, .HyperMD-table-row) {
   text-align: right;
   -webkit-hyphens: manual;
@@ -283,6 +283,30 @@ body .markdown-rendered .scriptorium-opens + .el-p > p {
   color: var(--text-faint);
   font-size: 0.72em;
   letter-spacing: 0.04em;
+}
+/* A diagram (Mermaid), a math block or a table between the markers: Live Preview draws it as a block of its own, in
+   place of its lines, and the plugin marks that block (.scriptorium-embed-center or -right). The diagram is set as
+   the text around it is, in Live Preview as in Reading view and PDF export; code stays at the left. */
+.markdown-source-view.mod-cm6.is-live-preview .cm-embed-block.scriptorium-embed-center,
+.markdown-source-view.mod-cm6.is-live-preview .cm-embed-block.scriptorium-embed-center .mermaid,
+body .markdown-rendered .scriptorium-align-center .mermaid {
+  text-align: center !important;
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-embed-block.scriptorium-embed-right,
+.markdown-source-view.mod-cm6.is-live-preview .cm-embed-block.scriptorium-embed-right .mermaid,
+body .markdown-rendered .scriptorium-align-right .mermaid {
+  text-align: right !important;
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-embed-block.scriptorium-embed-center .mermaid > svg,
+body .markdown-rendered .scriptorium-align-center .mermaid > svg {
+  margin-inline: auto !important;
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-embed-block.scriptorium-embed-right .mermaid > svg,
+body .markdown-rendered .scriptorium-align-right .mermaid > svg {
+  margin-inline: auto 0 !important;
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-embed-block:is(.scriptorium-embed-center, .scriptorium-embed-right) pre {
+  text-align: left !important;
 }
 /* No drop cap, no small capitals. */
 body .markdown-rendered .el-p.scriptorium-align:not(.scriptorium-align-dropcap) > p::first-letter {

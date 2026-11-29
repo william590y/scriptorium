@@ -1098,12 +1098,26 @@ function alignBlocks(container, note, every) {
   blockMarks(blocks, note, every).forEach((marks, i) => markAligned(els[i], marks));
 }
 
+/* How the line k of a note (counted from 0) is aligned, from the note's plan: 'center', 'right' or null. A line
+   between the two markers of an aligned block takes the block's alignment (the marker lines themselves do not);
+   any other line of the body, the note's ("align: center"). Pure. */
+function alignAt(plan, k) {
+  for (const r of plan.ranges) {
+    if (r.open > k) break;
+    if (k < r.close) return r.nodrop || k === r.open ? null : r.align;
+  }
+  return k >= plan.body ? plan.note.align : null;
+}
+
 /* Live Preview: the lines of an aligned block stay ordinary lines of the editor, each with a class the snippet sets
    (scriptorium-align-center or -right; scriptorium-align-fence on the two marker lines), and a note that is aligned
-   as a whole has a class on the editor's content. A CodeMirror extension, made when the plugin loads. */
+   as a whole has a class on the editor's content. What Live Preview draws as a block of its own in place of lines
+   (a Mermaid diagram, a math block, a table) is no line of the editor and takes no line's class: it gets
+   scriptorium-embed-center or -right instead, from where it stands in the note (alignAt). A CodeMirror extension,
+   made when the plugin loads. */
 function alignExtension() {
   const { StateField, RangeSetBuilder } = require('@codemirror/state');
-  const { Decoration, EditorView } = require('@codemirror/view');
+  const { Decoration, EditorView, ViewPlugin } = require('@codemirror/view');
   const made = new Map();
   const deco = cls => { if (!made.has(cls)) made.set(cls, Decoration.line({ class: cls })); return made.get(cls); };
   const nothing = { deco: Decoration.none, note: null };
@@ -1123,14 +1137,35 @@ function alignExtension() {
     }
     return { deco: builder.finish(), note: plan.note.align };
   };
-  return StateField.define({
+  const field = StateField.define({
     create: build,
     update: (value, tr) => (tr.docChanged ? build(tr.state) : value),
-    provide: field => [
-      EditorView.decorations.from(field, value => value.deco),
-      EditorView.contentAttributes.from(field, value => (value.note ? { class: `scriptorium-align-note-${value.note}` } : {})),
+    provide: f => [
+      EditorView.decorations.from(f, value => value.deco),
+      EditorView.contentAttributes.from(f, value => (value.note ? { class: `scriptorium-align-note-${value.note}` } : {})),
     ],
   });
+  const EMBED = ['scriptorium-embed-center', 'scriptorium-embed-right'];
+  const embeds = ViewPlugin.fromClass(class {
+    constructor(view) { this.ask(view); }
+    update(u) { if (u.docChanged || u.viewportChanged || u.geometryChanged || u.selectionSet || u.focusChanged) this.ask(u.view); }
+    ask(view) { view.requestMeasure({ key: this, read: v => this.read(v), write: found => this.write(found) }); }
+    /* [[element, 'center' | 'right' | null]] for each block that the editor shows in place of lines. */
+    read(view) {
+      const found = [], doc = view.state.doc;
+      for (const el of Array.from(view.contentDOM.children)) {
+        if (el.classList.contains('cm-line') || !(el.classList.contains('cm-embed-block') || el.classList.contains('scriptorium-embed-center') || el.classList.contains('scriptorium-embed-right'))) continue;
+        let at;
+        try { at = view.posAtDOM(el, 0); } catch (e) { continue; }
+        found.push([el, alignAt(docPlan(doc).plan, doc.lineAt(at).number - 1)]);
+      }
+      return found;
+    }
+    write(found) {
+      for (const [el, align] of found) for (const c of EMBED) el.classList.toggle(c, c === `scriptorium-embed-${align}`);
+    }
+  });
+  return [field, embeds];
 }
 
 /* ==========================================================
@@ -6840,7 +6875,7 @@ Object.assign(module.exports, {
   DIAGRAM_PLUGINS, installDiagramPlugins, diagramPluginsWanted, diagramPluginsNote, versionAtLeast,
   noteDropcap, dropcapChoices, markDropcap, dropcapMarks, isPrintPage, dressPrint,
   noteBlocks, shownLine, linesDropcap, openingPlan, besideItems, openingLine, dropcapExtension,
-  alignKind, alignMarker, noteAlign, alignPlan, sectionMarks, alignClasses, blockLines, blockMarks, alignEdits, alignDropcapEdits, nodropcapEdits, openingBlocks, plainOpenings, readingMarks, applyLineEdits, lineAfterEdits, markAligned,
+  alignKind, alignMarker, noteAlign, alignPlan, alignAt, sectionMarks, alignClasses, blockLines, blockMarks, alignEdits, alignDropcapEdits, nodropcapEdits, openingBlocks, plainOpenings, readingMarks, applyLineEdits, lineAfterEdits, markAligned,
   openingLetter, dropcapFile, describeSet, setName, sanitizeSvg, checkDropcapFile, BUNDLED_SETS, YOUR_OWN_SETS, DROPCAP_FOLDER,
   seedOf, fontFaces, setLabel, monoMask, downloadPlan, fetchDropcapSet, describeDownload, sizeText,
   RCLONE, SYNC_SENTINEL, SYNC_DEFAULTS, SYNC_TIMES, SYNC_CONFLICT, SYNC_CLIENT_STEPS, syncSettings, syncUserDir, syncPaths, syncVaultId, syncReadJson, syncWriteJson,
