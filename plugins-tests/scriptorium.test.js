@@ -29,8 +29,8 @@ test('the plugin module exports the plugin class and its helpers', () => {
 });
 
 test('settings: defaults, checked values, unknown keys kept', () => {
-  assert.deepEqual(S.normalizeSettings(undefined), { fancyMode: false, initials: 'yinit', liveDropcaps: true, marginalia: true, imageFocus: true, tikzRepair: true });
-  assert.deepEqual(S.normalizeSettings({ fancyMode: true }), { fancyMode: true, initials: 'yinit', liveDropcaps: true, marginalia: true, imageFocus: true, tikzRepair: true });
+  assert.deepEqual(S.normalizeSettings(undefined), { fancyMode: false, initials: 'yinit', liveDropcaps: true, dropcapEvery: false, marginalia: true, imageFocus: true, tikzRepair: true });
+  assert.deepEqual(S.normalizeSettings({ fancyMode: true }), { fancyMode: true, initials: 'yinit', liveDropcaps: true, dropcapEvery: false, marginalia: true, imageFocus: true, tikzRepair: true });
   // drop caps while editing: on by default (since 1.4.1), and a saved choice is kept
   assert.equal(S.normalizeSettings({ fancyMode: false, initials: 'goudy', marginalia: true, imageFocus: true, pdfTitleSet: true }).liveDropcaps, true);
   assert.equal(S.normalizeSettings({ liveDropcaps: true }).liveDropcaps, true);
@@ -749,9 +749,9 @@ test('aligned text: the marker lines are read, in Pandoc’s forms too, and noth
   ]) assert.deepEqual(S.alignMarker(line), want, JSON.stringify(line));
   assert.equal(S.alignKind(' Centre '), 'center');
   assert.equal(S.alignKind('left'), null);
-  assert.deepEqual(S.noteAlign({ align: 'Right', 'dropcap-aligned': true }), { align: 'right', dropcap: true });
-  assert.deepEqual(S.noteAlign({ align: 'justify', 'dropcap-aligned': 'no' }), { align: null, dropcap: false });
-  assert.deepEqual(S.noteAlign(null), { align: null, dropcap: false });
+  assert.deepEqual(S.noteAlign({ align: 'Right', 'dropcap-aligned': true }), { align: 'right', dropcap: true, every: null });
+  assert.deepEqual(S.noteAlign({ align: 'justify', 'dropcap-aligned': 'no' }), { align: null, dropcap: false, every: null });
+  assert.deepEqual(S.noteAlign(null), { align: null, dropcap: false, every: null });
 });
 
 test('aligned text: a block runs from its opening marker to its closing one; a block that is not closed aligns nothing', () => {
@@ -768,10 +768,10 @@ test('aligned text: a block runs from its opening marker to its closing one; a b
   // the properties: where the note begins, and what they say
   const fm = plan(['---', 'align: centre', 'dropcap-aligned: true', 'dropcap: goudy', '---', '::: right', '— Blake', ':::'].join('\n'));
   assert.equal(fm.body, 5);
-  assert.deepEqual(fm.note, { align: 'center', dropcap: true });
+  assert.deepEqual(fm.note, { align: 'center', dropcap: true, every: null });
   assert.deepEqual(fm.ranges.map(r => [r.align, r.dropcap, r.own, r.open]), [['right', true, false, 5]], 'the first line after the properties starts a block; the note’s drop caps are the block’s');
-  assert.deepEqual(plan('---\nalign: "right"  # set to the right\n---\ntext').note, { align: 'right', dropcap: false });
-  assert.deepEqual(plan('align: center\n\ntext').note, { align: null, dropcap: false }, 'not in the properties: only a line of text');
+  assert.deepEqual(plan('---\nalign: "right"  # set to the right\n---\ntext').note, { align: 'right', dropcap: false, every: null });
+  assert.deepEqual(plan('align: center\n\ntext').note, { align: null, dropcap: false, every: null }, 'not in the properties: only a line of text');
 });
 
 test('aligned text: each block of the note gets its marks; the marker lines are not shown', () => {
@@ -1037,7 +1037,8 @@ test('Setting up a vault adds the TikZJax and Excalidraw plugins: fresh, already
 
 // ---- Drop caps in Live Preview: which lines of the note open a chapter, and what they are given ----
 
-const openings = text => S.openingPlan(text.split('\n'));
+// (with a drop cap under every heading, as before 1.7.0: see "One drop cap to a note" for the default)
+const openings = (text, every = true) => S.openingPlan(text.split('\n'), null, every);
 const openLines = text => openings(text).map(o => o.line);
 
 test('drop caps in Live Preview: the note is read into the blocks Reading view draws', () => {
@@ -1206,7 +1207,7 @@ test('what follows a short opening paragraph: a paragraph and a list go round th
 
 test('what follows a short opening paragraph: the snippet keeps it clear of the initial in both views, by the same rules', () => {
   const css = fs.readFileSync(path.join(VAULT, '.obsidian', 'snippets', 'manuscript.css'), 'utf8').replace(/url\("data:[^"]*"\)/g, 'url()');
-  const OPEN = '.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align)';
+  const OPEN = '.markdown-rendered :is(:is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens), :is(.mod-header, .el-h1, .el-h2, .el-h6, .scriptorium-opens) + .el-blockquote) + .el-p:not(.scriptorium-align, .scriptorium-nodropcap)';
   const LP = '.markdown-source-view.mod-cm6.is-live-preview .cm-line';
   // below the initial: one rule for Reading view's paragraph and the editor's line, three lines deep and never less than the float
   const rule = css.slice(css.indexOf(`${OPEN} > p::after,\n${LP}.scriptorium-opening-end::after {`));
@@ -1218,7 +1219,7 @@ test('what follows a short opening paragraph: the snippet keeps it clear of the 
   assert.match(lh[1], /height: max\(0px, calc\(3lh - var\(--scriptorium-initial-depth, 3\.96em\)\)\);/);
   assert.match(lh[1], /margin-top: min\(0px, calc\(var\(--scriptorium-initial-depth, 3\.96em\) - 3lh\)\);/, 'taken back where no float is beside it: a long paragraph is not changed');
   assert.match(body, /height: max\(0px, calc\(3em \* var\(--line-height-normal, 1\.45\) - var\(--scriptorium-initial-depth, 3\.96em\)\)\);/, 'and where it is not, the same from the line height');
-  assert.ok(css.includes(`${OPEN}:has(+ .el-p:not(.scriptorium-align), + .el-ul, + .el-ol) > p::after {\n  content: none;`), 'not where a paragraph or a list follows');
+  assert.ok(css.includes(`${OPEN}:has(+ .el-p:not(.scriptorium-align, .scriptorium-nodropcap), + .el-ul, + .el-ol) > p::after {\n  content: none;`), 'not where a paragraph or a list follows');
   assert.ok(css.includes(`${OPEN}:has(+ .el-p > p > :is(.internal-embed, img):first-child) > p::after {\n  content: "";`), 'an image is no paragraph');
   // how deep each initial's float is: size × (1 + top margin + bottom margin), as the rules above it say
   const depth = (size, top, bottom) => Math.round(size * (1 + top + bottom) * 1000) / 1000;
@@ -1234,7 +1235,7 @@ test('what follows a short opening paragraph: the snippet keeps it clear of the 
   assert.ok(css.includes(`${LP}.scriptorium-beside-initial {\n  display: flow-root;`));
   // an exported PDF has the browser's own bullets, outside the item's box: drawn inside the item there (not a task's checkbox)
   assert.ok(css.includes(`${OPEN} + .el-ul > ul:not(.has-list-bullet) > li:not(.task-list-item)::before {\n  content: "";\n  float: left;\n  float: inline-start;`));
-  assert.ok(css.includes(`${OPEN} + .el-p:not(.scriptorium-align):not(:has(+ .el-p:not(.scriptorium-align))) > p::after,`), 'what follows a second short paragraph');
+  assert.ok(css.includes(`${OPEN} + .el-p:not(.scriptorium-align, .scriptorium-nodropcap):not(:has(+ .el-p:not(.scriptorium-align, .scriptorium-nodropcap))) > p::after,`), 'what follows a second short paragraph');
   assert.match(css, /\.cm-line\.scriptorium-under-initial \{\s*margin-left: var\(--scriptorium-beside-shift, 0px\) !important;/);
   // nothing here gives the editor's lines a margin above or below, or a clearance between lines: the editor does not measure those
   for (const line of css.split('\n')) if (/scriptorium-(?:opening-end|beside-initial|under-initial)/.test(line) && /[{,]\s*$/.test(line)) assert.ok(line.includes('.is-live-preview '), line.slice(0, 160));
@@ -1419,4 +1420,149 @@ test('Repair TikZJax rendering, in a stand-in page: the first spinner is kept, t
   const later = new Script('text/tikz');
   later.loader = first; later.loader = second;
   assert.equal(later.loader, second, 'off: as TikZJax comes');
+});
+
+// ---- A paragraph without its drop cap ("::: nodropcap"), and one drop cap to a note ----
+
+test('no drop cap on one paragraph: the marker line is read, in Pandoc’s forms too', () => {
+  const nodrop = { align: null, dropcap: false, nodrop: true };
+  for (const line of ['::: nodropcap', ':::nodropcap', '::: no-drop-cap', '::: nodrop-cap', '::: {.nodropcap}', ':::: NoDropCap', '  ::: nodropcap  ', '::: nodropcap :::']) {
+    assert.deepEqual(S.alignMarker(line), nodrop, line);
+  }
+  for (const line of ['::: nodropcaps', '::: no drop cap', '::: nodropcap-x', 'text ::: nodropcap']) assert.equal(S.alignMarker(line), null, line);
+  assert.deepEqual(S.alignMarker('::: center dropcap'), { align: 'center', dropcap: true }, 'aligned text as before');
+});
+
+test('no drop cap on one paragraph: the block is read, its marks keep it plain and still the opening', () => {
+  const text = ['## One', '', '::: nodropcap', PROSE, ':::', '', 'The second paragraph.'].join('\n');
+  const p = plan(text);
+  assert.deepEqual(p.ranges.map(r => [r.nodrop, r.align, r.dropcap, r.open, r.close, r.lead]), [[true, null, false, 2, 4, true]]);
+  const m = marks(text, 2, 4);
+  assert.deepEqual([m.align, m.nodrop, m.first, m.last, m.fence, m.opens], [null, true, true, true, false, false]);
+  assert.deepEqual(S.alignClasses(m), [], 'no alignment of its own: it stays justified');
+  // the markers on lines of their own: the opening marker passes the opening on, the paragraph is the opening
+  const apart = ['## One', '', '::: nodropcap', '', PROSE, '', ':::', '', 'After.'].join('\n');
+  assert.equal(marks(apart, 2).opens, true);
+  assert.deepEqual(S.alignClasses(marks(apart, 2)), ['scriptorium-align-fence', 'scriptorium-opens']);
+  assert.equal(marks(apart, 4).opens, false);
+  // with the properties of a note that is aligned as a whole, the paragraph is still not aligned
+  assert.equal(marks(['---', 'align: center', '---', '::: nodropcap', PROSE, ':::'].join('\n'), 3, 5).align, null);
+  // it is the chapter's opening, so aligned text after it does not stand first under the heading
+  assert.equal(plan(['## One', '', '::: nodropcap', PROSE, ':::', '', '::: center', ...VERSE, ':::'].join('\n')).ranges[1].lead, false);
+});
+
+test('no drop cap on one paragraph: the commands put the markers round the paragraph at the cursor, and take them out', () => {
+  const lines = ['## One', '', 'First line of it', 'and its second.', '', 'Another paragraph.'];
+  const on = S.nodropcapEdits(lines, 3, true);
+  const after = S.applyLineEdits(lines, on);
+  assert.deepEqual(after, ['## One', '', '::: nodropcap', 'First line of it', 'and its second.', ':::', '', 'Another paragraph.']);
+  assert.equal(S.lineAfterEdits(on, 3), 4, 'the cursor stays on its text');
+  assert.deepEqual(S.nodropcapEdits(after, 3, true), [], 'so already');
+  const off = S.nodropcapEdits(after, 4, false);
+  assert.deepEqual(S.applyLineEdits(after, off), lines, 'and back exactly as it was');
+  assert.equal(S.nodropcapEdits(lines, 3, false), null, 'nothing to take out');
+  // a paragraph right under a heading: the marker may stand against the heading; text against it gets a blank line
+  assert.deepEqual(S.applyLineEdits(['# Title', 'Text.', 'More text right under it.'], S.nodropcapEdits(['# Title', 'Text.', 'More text right under it.'], 1, true)),
+    ['# Title', '::: nodropcap', 'Text.', 'More text right under it.', ':::']);
+  assert.deepEqual(S.applyLineEdits(['Text.', '- a list'], S.nodropcapEdits(['Text.', '- a list'], 0, true)), ['::: nodropcap', 'Text.', ':::', '', '- a list']);
+  // nothing to do on a heading, a list, a blank line or in aligned text (which has no drop cap anyway)
+  assert.equal(S.nodropcapEdits(lines, 0, true), null);
+  assert.equal(S.nodropcapEdits(lines, 1, true), null);
+  assert.equal(S.nodropcapEdits(['- a list'], 0, true), null);
+  assert.equal(S.nodropcapEdits(['::: center', ...VERSE, ':::'], 1, true), null);
+  // the commands for aligned text leave such a paragraph alone
+  assert.equal(S.alignDropcapEdits(after, 3, true), null);
+  assert.deepEqual(S.alignEdits(after, 3, 3, null), [], 'Remove alignment does not take its markers out');
+  // every paragraph the edits make is read back as one without its drop cap
+  assert.equal(plan(after.join('\n')).ranges[0].nodrop, true);
+});
+
+test('no drop cap on one paragraph: Live Preview leaves it plain, and the paragraph after it does not take the initial', () => {
+  const text = ['## One', '', '::: nodropcap', PROSE, ':::', '', 'The second paragraph.', '', '## Two', '', 'Under two.'].join('\n');
+  assert.deepEqual(openLines(text), [10], 'with a drop cap under every heading');
+  assert.deepEqual(openings(text, false).map(o => o.line), [10], 'with one to a note: it goes to the next opening');
+  assert.deepEqual(S.plainOpenings(text.split('\n'), null, false), [[3, 3]]);
+  // it follows an opening paragraph as text
+  assert.deepEqual(openings(['## One', '', 'Short.', '', '::: nodropcap', PROSE, ':::'].join('\n')).map(o => o.after), ['text']);
+});
+
+test('one drop cap to a note: only the first chapter opening has its initial, unless the vault or the note says every one', () => {
+  const text = '# One\nRight under it.\n\n## Two\n\nUnder two.\n\n###### Six\n\nUnder six.\n\nNot this one.';
+  assert.deepEqual(openings(text, false).map(o => o.line), [1], 'the default');
+  assert.deepEqual(S.openingPlan(text.split('\n')).map(o => o.line), [1], 'which the vault’s setting starts at');
+  assert.deepEqual(openings(text, true).map(o => o.line), [1, 5, 9], '"A drop cap under every heading"');
+  assert.deepEqual(S.plainOpenings(text.split('\n'), null, false), [[5, 5], [9, 9]], 'the later openings are openings without one');
+  assert.deepEqual(S.plainOpenings(text.split('\n'), null, true), []);
+  // the note's property wins over the vault's setting, either way
+  const every = `---\ndropcap-every: true\n---\n${text}`, one = `---\ndropcap-every: no\n---\n${text}`;
+  assert.deepEqual(openings(every, false).map(o => o.line), [4, 8, 12]);
+  assert.deepEqual(openings(one, true).map(o => o.line), [4]);
+  assert.equal(plan(every).note.every, true);
+  assert.equal(plan(one).note.every, false);
+  assert.deepEqual(S.noteAlign({ 'dropcap-every': true }), { align: null, dropcap: false, every: true });
+  assert.deepEqual(S.noteAlign({ 'dropcap-every': 'off' }), { align: null, dropcap: false, every: false });
+  // an opening that begins with an image, mathematics or a comment has no initial and leaves the note's one to the next
+  for (const lead of ['![[picture.png]]', '$x$ is the unknown.', '%% a comment %% Text.']) {
+    assert.deepEqual(openings(`## One\n\n${lead}\n\n## Two\n\nUnder two.`, false).map(o => o.line), [6], lead);
+  }
+  // one that begins with an HTML tag takes it (Reading view draws the letter after the tag), though Live Preview draws none
+  assert.deepEqual(openings('## One\n\n<span>Text</span>\n\n## Two\n\nUnder two.', false).map(o => o.line), []);
+  assert.deepEqual(S.plainOpenings('## One\n\n<span>Text</span>\n\n## Two\n\nUnder two.'.split('\n'), null, false), [[6, 6]]);
+  // aligned text that asked for a standing initial keeps it, and an epigraph is passed over as ever
+  assert.deepEqual(openings(['## One', '', 'First.', '', '## Two', '', '::: center dropcap', ...VERSE, ':::'].join('\n'), false).map(o => [o.line, o.standing]), [[2, false], [7, true]]);
+  assert.deepEqual(openings('## One\n\n> An epigraph.\n\nAfter it.\n\n## Two\n\nUnder two.', false).map(o => o.line), [4]);
+});
+
+test('one drop cap to a note: Reading view and a printed page mark the openings without one', () => {
+  const text = '# One\nRight under it.\n\n## Two\n\nUnder two,\nin two lines.\n\nNot an opening.';
+  const lines = text.split('\n'), p = S.alignPlan(lines), plain = S.plainOpenings(lines, p, false);
+  const at = (from, to) => S.alignClasses(S.readingMarks(p, plain, from, to));
+  assert.deepEqual(at(1, 1), [], 'the first opening has its drop cap');
+  assert.deepEqual(at(5, 6), ['scriptorium-nodropcap']);
+  assert.deepEqual(at(8, 8), []);
+  assert.deepEqual(at(3, 3), [], 'a heading');
+  assert.equal(S.readingMarks(p, plain, 5, 6).plain, true);
+  assert.equal(S.readingMarks(p, [], 5, 6), null, 'with every opening its drop cap, nothing is marked');
+  // a paragraph kept without its drop cap, between its markers: plain, with its markers hidden
+  const kept = '## One\n\n::: nodropcap\nText.\n:::'.split('\n'), kp = S.alignPlan(kept);
+  const km = S.readingMarks(kp, S.plainOpenings(kept, kp, true), 2, 4);
+  assert.deepEqual([km.plain, km.first, km.last], [true, true, true]);
+  assert.deepEqual(S.alignClasses(km), ['scriptorium-nodropcap']);
+  // a page rendered all at once
+  const P = t => ({ tag: 'P', text: t });
+  const page = [{ tag: 'DIV', text: 'Of Gardens', title: true }, P('God Almighty first planted a garden.'), { tag: 'H2', text: 'Two' }, P('Under two.'), P('Not an opening.'), { tag: 'H2', text: 'Three' }, P('::: nodropcap\nUnder three.\n:::')];
+  const cls = (note, every) => S.blockMarks(page, note, every).map(m => S.alignClasses(m).join(' ').replace(/scriptorium-/g, ''));
+  assert.deepEqual(cls(null, false), ['', '', '', 'nodropcap', '', '', 'nodropcap']);
+  assert.deepEqual(cls(null, true), ['', '', '', '', '', '', 'nodropcap']);
+  assert.deepEqual(cls({ align: null, dropcap: false, every: true }, false), ['', '', '', '', '', '', 'nodropcap'], 'the note’s property, which comes with the page');
+});
+
+test('no drop cap: the snippet sets such a paragraph, and the plugin carries the rules word for word', () => {
+  const css = fs.readFileSync(path.join(VAULT, '.obsidian', 'snippets', 'manuscript.css'), 'utf8');
+  const own = fs.readFileSync(path.join(VAULT, '.obsidian', 'plugins', 'scriptorium', 'styles.css'), 'utf8');
+  const start = '/* ---------- Drop caps: a chapter opening without one ----------';
+  const section = css.slice(css.indexOf(start), css.indexOf('/* ---------- ', css.indexOf(start) + start.length)).replace(/\s+$/, '\n');
+  assert.ok(css.includes(start) && section.length > 800, 'the snippet’s section');
+  assert.match(section, /\.el-p\.scriptorium-nodropcap > p::first-letter \{\s*float: none !important;\s*font: inherit !important;\s*color: inherit !important;/, 'no initial');
+  assert.match(section, /\.el-p\.scriptorium-nodropcap > p::first-line \{\s*font-variant-caps: normal !important;/, 'no small capitals');
+  assert.match(section, /\.el-p\.scriptorium-nodropcap > p::before \{\s*content: none !important;/, 'no image of an initial');
+  assert.match(section, /\.el-p\.scriptorium-nodropcap > p \{\s*text-align: justify !important;\s*text-indent: 0;/, 'justified, and not indented');
+  const begin = '/* scriptorium: from the manuscript snippet, begin */', end = '/* scriptorium: from the manuscript snippet, end */';
+  assert.ok(own.slice(own.indexOf(begin), own.indexOf(end)).includes(section), 'the section is in the plugin’s styles.css as it is in the snippet');
+  // what follows a short opening paragraph is not kept clear of an initial that is not there
+  assert.ok(!/\.el-p:not\(\.scriptorium-align\)[^,]/.test(css), 'every rule for what follows an opening passes over one without its drop cap');
+});
+
+test('no drop cap: the plugin offers the commands, the setting, and keeps the first line’s words as they are', () => {
+  const src = fs.readFileSync(path.join(VAULT, '.obsidian', 'plugins', 'scriptorium', 'main.js'), 'utf8');
+  assert.match(src, /\['nodropcap-on', 'No drop cap on this paragraph', true\]/);
+  assert.match(src, /\['nodropcap-off', 'Let this paragraph have its drop cap', false\]/);
+  assert.match(src, /editorCheckCallback: \(checking, editor\) => this\.nodropcapCommand\(editor, on, checking\)/);
+  assert.match(src, /setName\('A drop cap under every heading \(new\)'\)/);
+  assert.match(src, /updateSettings\(\{ dropcapEvery: value \}\)/);
+  assert.match(src, /const plain = block && block\.classList\.contains\('scriptorium-nodropcap'\);/, 'no small-capped words kept on its first line');
+  assert.match(src, /openingPlan\(lines, plan, plugin\.settings\.dropcapEvery\)/, 'Live Preview goes by the setting');
+  assert.match(src, /if \(e\.is\(refresh\)\) \{ next = Object\.assign\(\{\}, next, read\(tr\.state\)\); again = true; \}/, 'and reads the openings again when it changes');
+  assert.equal(S.normalizeSettings({ dropcapEvery: true }).dropcapEvery, true);
+  assert.equal(S.normalizeSettings({ dropcapEvery: 'yes' }).dropcapEvery, false);
 });

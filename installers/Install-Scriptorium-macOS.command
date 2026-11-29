@@ -31,7 +31,7 @@ verify_hash() {
   actual_hash="${actual_hash%% *}"
   [ "$actual_hash" = "$2" ] || { echo "Download verification failed for $1."; exit 1; }
 }
-verify_hash "$work_dir/Writing.zip" 'a186d5640de797e7fe9b12ed30d587b5d86b725ffc541e827a572acd73075a6d'
+verify_hash "$work_dir/Writing.zip" '60915888fccb342ed46221f0a41a373b354a962b4a8396178f0dd5b4e34b33a7'
 unzip -q "$work_dir/Writing.zip" -d "$work_dir/vault"
 [ -f "$work_dir/vault/.obsidian/appearance.json" ] || { printf 'Invalid configuration archive.\n'; exit 1; }
 # ---- The diagram plugins ----
